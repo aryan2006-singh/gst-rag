@@ -44,7 +44,7 @@ def main() -> int:
         if not dst.exists() or not filecmp.cmp(src, dst, shallow=False)
     ]
     extra = (
-        [str(p.relative_to(ROOT)) for p in DEST.rglob("*") if p.is_file() and p not in files.values()]
+        [str(p.relative_to(ROOT)) for p in DEST.rglob("*") if p.is_file() and p.suffix != ".pyc" and p not in files.values()]
         if DEST.exists()
         else []
     )

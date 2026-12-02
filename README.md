@@ -3,7 +3,7 @@
 Retrieval over Indian GST law, built around an evaluation harness rather than a
 chatbot.
 
-> Deploying to AWS Lambda: see [docs/aws-lambda.md](docs/aws-lambda.md).
+> AWS Lambda deployment design (not deployed): [docs/aws-lambda.md](docs/aws-lambda.md).
 >
 > **Status:** the evaluation harness, the retrieval pipeline and 117 offline tests
 > are built. Results on a real hand-labelled gold set are not published in this

@@ -1,5 +1,10 @@
 # Running gst-rag on AWS Lambda
 
+> **Status: a design, not a live deployment.** The code here builds and the
+> Terraform validates, but nothing has been applied to AWS and no image has been
+> built from it yet. The live site runs on Vercel (see the Vercel backend PR);
+> this is kept as the paid-cloud alternative for when the full models are wanted.
+
 The full search pipeline (bge-small embeddings, BM25, RRF fusion, MiniLM
 cross-encoder reranker) in one container image, on Lambda behind a function URL
 in `ap-south-1` (Mumbai). Everything is Terraform in `infra/`; deploys come from

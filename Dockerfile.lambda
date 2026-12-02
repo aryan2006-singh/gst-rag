@@ -1,0 +1,70 @@
+# AWS Lambda image: FastAPI + React app behind the Lambda Web Adapter, with
+# the real embedding model (bge-small) and cross-encoder reranker switched on.
+#
+# Kept separate from ./Dockerfile, which is the light hashing-embedder image
+# that Render runs. Build it for Lambda with:
+#   docker build -f Dockerfile.lambda -t gst-rag-lambda .
+#
+# Models are downloaded and the index is built at image-build time, so a cold
+# start only loads weights from local disk -- no Hugging Face call at runtime.
+
+FROM node:20-slim AS frontend-builder
+WORKDIR /app/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci
+COPY frontend/ ./
+RUN npm run build
+
+FROM python:3.11-slim AS final
+WORKDIR /app
+
+# Lambda Web Adapter: translates Lambda invocations into plain HTTP calls to
+# uvicorn, so the same FastAPI app runs unchanged on Lambda.
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:0.9.1 /lambda-adapter /opt/extensions/lambda-adapter
+
+# CPU-only torch keeps the image far smaller than the default CUDA wheel.
+RUN pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
+ && pip install --no-cache-dir numpy fastapi "uvicorn[standard]" pydantic sentence-transformers
+
+ENV HF_HOME=/opt/hf \
+    HF_HUB_DISABLE_XET=1 \
+    EMBED_CACHE=0
+
+# Bake both models into the image.
+RUN python -c "from sentence_transformers import SentenceTransformer, CrossEncoder; \
+SentenceTransformer('BAAI/bge-small-en-v1.5'); \
+CrossEncoder('cross-encoder/ms-marco-MiniLM-L-6-v2')"
+
+COPY src/ ./src/
+COPY scripts/ ./scripts/
+COPY data/corpus/ ./data/corpus/
+
+# Build the index with the real embedder at image-build time.
+RUN HF_HUB_OFFLINE=1 python -m src.index.build \
+    --docs data/corpus/cbic_gst_starter.documents.jsonl.gz \
+    --strategy section --embedder sentence-transformers --out data/index_cbic
+
+COPY --from=frontend-builder /app/frontend/dist ./frontend/dist
+
+# Lambda's filesystem is read-only except /tmp.
+ENV HOME=/tmp \
+    HF_HUB_OFFLINE=1 \
+    TRANSFORMERS_OFFLINE=1 \
+    EMBEDDER=sentence-transformers \
+    RERANK=1 \
+    DEFAULT_VARIANT="Hybrid + reranker" \
+    INDEX_DIR=data/index_cbic \
+    RATE_LIMIT_PER_MINUTE=60 \
+    QUERY_CACHE_SIZE=256 \
+    TOKENIZERS_PARALLELISM=false \
+    PORT=8000 \
+    AWS_LWA_PORT=8000 \
+    AWS_LWA_READINESS_CHECK_PATH=/health \
+    AWS_LWA_INVOKE_MODE=buffered
+
+# A Lambda function URL puts exactly one trusted hop in front of the app: the
+# last X-Forwarded-For entry is the real client IP.
+ENV TRUSTED_PROXY_HOPS=1
+
+EXPOSE 8000
+CMD ["sh", "-c", "exec uvicorn src.serve.app:app --host 0.0.0.0 --port ${PORT}"]

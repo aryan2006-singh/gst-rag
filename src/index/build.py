@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import gzip
 import json
+import os
 import time
 from dataclasses import asdict
 from pathlib import Path
@@ -48,7 +49,10 @@ def make_embedder(kind: str, model_name: str | None = None, cache: bool = True) 
         from src.index.embedders import CachedEmbedder, SentenceTransformerEmbedder
 
         inner = SentenceTransformerEmbedder(model_name or "BAAI/bge-small-en-v1.5")
-        return CachedEmbedder(inner) if cache else inner
+        # EMBED_CACHE=0 turns the on-disk cache off, for read-only filesystems
+        # such as AWS Lambda where only /tmp is writable.
+        use_cache = cache and os.environ.get("EMBED_CACHE", "1") != "0"
+        return CachedEmbedder(inner) if use_cache else inner
     if kind == "fastembed":
         from src.index.embedders import FastEmbedEmbedder
 

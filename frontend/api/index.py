@@ -26,21 +26,38 @@ os.environ.setdefault("QUERY_CACHE_SIZE", "256")
 INDEX_DIR = Path("/tmp/index_cbic")
 os.environ["INDEX_DIR"] = str(INDEX_DIR)
 
-from src.index.build import build_index, load_documents, make_embedder  # noqa: E402
-from src.serve import app as app_module  # noqa: E402
 
-if not (INDEX_DIR / "manifest.json").exists():
-    build_index(
-        load_documents(REPO_ROOT / "data/corpus/cbic_gst_starter.documents.jsonl.gz"),
-        "section",
-        make_embedder("hashing"),
-        str(INDEX_DIR),
-    )
+def _bootstrap():
+    from src.index.build import build_index, load_documents, make_embedder
+    from src.serve import app as app_module
 
-# Load now rather than relying on the platform to run ASGI lifespan events.
+    if not (INDEX_DIR / "manifest.json").exists():
+        build_index(
+            load_documents(REPO_ROOT / "data/corpus/cbic_gst_starter.documents.jsonl.gz"),
+            "section",
+            make_embedder("hashing"),
+            str(INDEX_DIR),
+        )
+
+    # Load now rather than relying on the platform to run ASGI lifespan events.
+    try:
+        app_module.load_state()
+    except Exception as exc:  # noqa: BLE001 - surfaced via /health and /query
+        app_module.STATE["error"] = f"{type(exc).__name__}: {exc}"
+    return app_module.app
+
+
 try:
-    app_module.load_state()
-except Exception as exc:  # noqa: BLE001 - surfaced via /health and /query
-    app_module.STATE["error"] = f"{type(exc).__name__}: {exc}"
+    app = _bootstrap()
+except Exception:  # noqa: BLE001 - show the cause instead of an opaque 500
+    import traceback
 
-app = app_module.app
+    from fastapi import FastAPI
+    from fastapi.responses import PlainTextResponse
+
+    _trace = traceback.format_exc()
+    app = FastAPI()
+
+    @app.get("/{path:path}")
+    def _failed(path: str):
+        return PlainTextResponse(f"backend failed to start:\n{_trace}", status_code=500)

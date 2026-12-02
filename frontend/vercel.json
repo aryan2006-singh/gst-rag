@@ -4,9 +4,21 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/query", "destination": "https://gst-rag-dv7x.onrender.com/query" },
-    { "source": "/variants", "destination": "https://gst-rag-dv7x.onrender.com/variants" },
-    { "source": "/health", "destination": "https://gst-rag-dv7x.onrender.com/health" },
-    { "source": "/(.*)", "destination": "/index.html" }
+    {
+      "source": "/query",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/variants",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/health",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }

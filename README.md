@@ -7,6 +7,12 @@ chatbot.
 > are built. Results on a real hand-labelled gold set are not published in this
 > repo yet. The only run committed here is the 9-question fixture demo below
 > (`make demo`), where nothing reaches statistical significance.
+>
+> **The answer judge has not been validated.** No human-labelled judge data and
+> no Cohen's kappa result exist in this repo. The judges in `src/eval/judge.py`
+> and the kappa tooling in `src/eval/agreement.py` are built and unit-tested,
+> but they have never been run against human labels. See
+> [Judge status](#judge-status-unvalidated).
 
 ```
 CBIC PDFs ──▶ extract ──▶ chunk ──▶ ┌── BM25 ────┐
@@ -16,7 +22,7 @@ CBIC PDFs ──▶ extract ──▶ chunk ──▶ ┌── BM25 ───�
    gold set (150-300 hand-labelled Qs) ──▶ EVAL HARNESS ◀─────────────────┘
                                               │
                     Recall@k · MRR · nDCG · bootstrap CI · paired permutation
-                    test · Holm-Bonferroni · judge validated by Cohen's kappa
+                    test · Holm-Bonferroni · judge check via Cohen's kappa (not yet run)
 ```
 
 ---
@@ -28,7 +34,8 @@ actually scarce is a retrieval system with an evaluation you can trust. So the
 centre of gravity here is `src/eval/`, and the retrieval pipeline exists to give
 it something to measure.
 
-Three commitments, enforced by tests:
+Three commitments. The tests enforce the tooling behind them; they do not
+show the commitments have been met on real data yet:
 
 **1. No number without a confidence interval.** On 250 questions the standard
 error of Recall@5 is about 0.032. A pipeline at 0.71 and one at 0.74 are
@@ -41,7 +48,8 @@ score is meaningless until you show it tracks human labels on *your* data.
 `scripts/validate_judge.py` runs that check and reports Cohen's kappa — not raw
 agreement, because a judge that says "faithful" every time scores 85% raw
 agreement on an 85%-faithful dataset and is worthless. Kappa catches that; it
-scores 0.
+scores 0. That check has not been run for this project yet, so this repo
+reports no judged metrics (see [Judge status](#judge-status-unvalidated)).
 
 **3. No gold set you can fool yourself with.** The validator rejects gold sets
 that are mostly LLM-generated (synthetic questions are paraphrases of chunks you
@@ -213,6 +221,33 @@ reports inter-human Krippendorff's alpha. That is the **ceiling**: if two humans
 only agree at 0.6, a judge at 0.6 is already at the noise floor and chasing a
 higher number is wasted effort. Saying that in an interview is worth more than
 any number in the table.
+
+---
+
+## Judge status (unvalidated)
+
+What exists and what does not, as of this commit:
+
+| | Status |
+|---|---|
+| `HeuristicJudge` (no model) | Built; 4 unit tests on hand-written examples |
+| `NLIJudge` (entailment cross-encoder) | Built; no tests, never run on project data |
+| `LocalLLMJudge` | Class exists but is not wired into any script (`--judge llm` exits with a message). There is no working LLM judge |
+| Kappa / Krippendorff's alpha code | Built; 6 kappa unit tests on synthetic label pairs |
+| Generated answers to judge | **None.** The API is retrieval-only and returns `answer: null`, so there is nothing for a faithfulness judge to score in the deployed system |
+| Human labels (`data/gold/human_labels.jsonl`) | **None.** The file is gitignored and has never been filled in |
+| Judge-vs-human Cohen's kappa | **Not measured** |
+| Inter-human agreement | **Not measured** |
+
+So the judge is, today, an unvalidated heuristic. No faithfulness or
+correctness number from it should be quoted as a result. The honest one-line
+version: *"I built a heuristic judge and the kappa check that would validate it, but
+I haven't run that check on human labels, because the system doesn't generate
+answers yet. So I don't report any judged metric."*
+
+To close this gap: add an answer-generation step that writes
+`results/answers.jsonl`, then follow the workflow above with at least 30, and
+ideally 50, examples labelled by a person before they see the judge output.
 
 ---
 
